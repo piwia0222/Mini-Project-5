@@ -51,8 +51,8 @@ public class BookController {
 
     @PatchMapping("/{id}")
     public Book update(@PathVariable("id") Long id, @RequestBody BookRequest request, Principal principal) {
-        if (request.coverImageUrl() != null) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "표지 저장 기능이 아직 연결되지 않았습니다.");
+        if (request.coverImageUrl() != null && !request.coverImageUrl().startsWith("data:image/")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "표지는 이미지 Data URL이어야 합니다.");
         }
         if (request.title() != null && !StringUtils.hasText(request.title())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "제목은 비워둘 수 없습니다.");
@@ -80,6 +80,7 @@ public class BookController {
             book.setTitle(title);
             book.setAuthor(author);
             book.setContent(content);
+            book.setCoverImageUrl(coverImageUrl);
             return book;
         }
     }

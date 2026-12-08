@@ -63,6 +63,9 @@ public class BookService {
         if (request.getContent() != null) {
             book.setContent(request.getContent());
         }
+        if (request.getCoverImageUrl() != null) {
+            book.setCoverImageUrl(request.getCoverImageUrl());
+        }
         return bookRepository.save(book);
     }
 
