@@ -253,88 +253,73 @@
 | 작성자 확인 | 다른 회원의 수정·삭제 요청 시 `403` | 실패 안내 표시 |
 
   
-## 미션 5+6. 예외 처리 및 트랜잭션 적용
+## 미션 5. 예외 처리 및 트랜잭션 적용
 
-### 사용자 정의 예외
+### 예외 처리
 
-- `BookNotFoundException`
-  - `RuntimeException`을 상속하는 도서 조회 전용 예외 클래스
-  - 예외 메시지: `해당 도서를 찾을 수 없습니다.`
-- `findById(id)`
-  - `bookRepository.findById(id)` 결과가 없으면 `BookNotFoundException` 발생
-  - 수정·삭제에서도 기존 도서 조회에 같은 메서드를 사용해 예외 처리 통일
+- `exception` 패키지에 `BookNotFoundException` 클래스 생성
+- `BookService.findById(id)`에서 조회 결과가 없으면 예외 발생
+- 예외 메시지: “해당 도서를 찾을 수 없습니다.”
+- 수정·삭제 시에도 `findById(id)`를 통해 도서 존재 여부 확인
 
-```java
-public Book findById(Long id) {
-    return bookRepository.findById(id)
-            .orElseThrow(BookNotFoundException::new);
-}
-```
+### 트랜잭션 적용
 
-### 트랜잭션
-
-| **대상 메서드** | **설정** | **적용 목적** |
+| 구분 | 메서드 | 적용 어노테이션 |
 | --- | --- | --- |
-| `findAll(keyword)`, `findById(id)` | `@Transactional(readOnly = true)` | 조회 작업을 읽기 전용 트랜잭션으로 처리 |
-| `create(...)`, `update(...)`, `delete(...)` | `@Transactional` | 등록·수정·삭제 작업을 하나의 트랜잭션으로 처리 |
+| 등록 | `create()` | `@Transactional` |
+| 부분 수정 | `update()` | `@Transactional` |
+| 삭제 | `delete()` | `@Transactional` |
+| 목록 조회·검색 | `findAll()` | `@Transactional(readOnly = true)` |
+| 상세 조회 | `findById()` | `@Transactional(readOnly = true)` |
 
-- Service 계층에 트랜잭션 경계를 설정
-- 데이터 변경 작업 중 처리되지 않은 런타임 예외가 발생하면 해당 트랜잭션을 롤백
+- 등록·수정·삭제 작업을 트랜잭션 단위로 처리
+- 처리 중 런타임 예외 발생 시 DB 변경 사항 롤백
+- 조회 메서드에 읽기 전용 트랜잭션 적용
 
-### 공통 예외 처리
+## 미션 7. AI 표지 생성 및 저장 연동
 
-`GlobalExceptionHandler`에 `@RestControllerAdvice`를 적용해 컨트롤러에서 발생한 예외를 공통 JSON 형식으로 반환
+### Domain
 
-| **예외** | **응답 상태** | **처리 내용** |
-| --- | --- | --- |
-| `BookNotFoundException` | `404 Not Found` | 존재하지 않는 도서 안내 |
-| `MethodArgumentNotValidException` | `400 Bad Request` | 입력 검증 실패 및 필드별 오류 반환 |
-| `ResponseStatusException` | 예외에 지정된 상태 코드 | 상태 코드와 사유를 공통 응답 형식으로 반환 |
-| `HttpMessageNotReadableException` | `400 Bad Request` | JSON 파싱·역직렬화 실패 처리 |
-| `MethodArgumentTypeMismatchException` | `400 Bad Request` | 요청 파라미터 등의 타입 변환 실패 처리 |
+- `Book.coverImageUrl`에 `@Lob`, `@Column(columnDefinition = "TEXT")` 적용
+- 이미지 Data URL 저장을 위한 대용량 문자열 필드 구성
 
-### 오류 응답
+### 표지 저장 API
 
-공통 응답에는 `status`, `message`, `timestamp` 포함
+| Method | URL | 설명 | 성공 응답 |
+| --- | --- | --- | --- |
+| PATCH | `/books/{id}` | 도서 표지 저장 및 변경 | HTTP 200, 수정된 도서 반환 |
+
+요청 본문 예시:
 
 ```json
 {
-  "status": 404,
-  "message": "해당 도서를 찾을 수 없습니다.",
-  "timestamp": "2026-12-07T10:30:00"
+  "coverImageUrl": "data:image/png;base64,..."
 }
 ```
 
-입력 검증 실패 시 `errors`에 필드별 오류 메시지 추가. 같은 필드에서 여러 오류가 발생하면 수집된 첫 메시지 사용
+- 기존 도서 부분 수정 API를 활용한 표지 저장
+- `coverImageUrl`만 전달하여 표지 변경 가능
+- 전달하지 않은 제목·저자·내용은 기존 값 유지
+- 저장된 표지를 도서 상세 화면에 표시
 
-```json
-{
-  "status": 400,
-  "message": "입력값이 올바르지 않습니다.",
-  "timestamp": "2026-12-07T10:30:00",
-  "errors": {
-    "title": "제목은 비워둘 수 없습니다.",
-    "content": "내용은 비워둘 수 없습니다."
-  }
-}
-```
+### 입력 검증 및 권한 처리
 
-### 댓글 예외 처리 통합
+- 표지 값이 `data:image/`로 시작하는지 확인
+- 일반 이미지 URL 또는 빈 문자열 전달 시 HTTP 400 응답과 “표지는 이미지 Data URL이어야 합니다.” 메시지 반환
+- 로그인한 회원과 도서 등록 회원을 비교하여 본인이 등록한 도서만 표지 저장 허용
+- 다른 회원의 도서 또는 등록 회원이 없는 도서 수정 시 HTTP 403 응답과 “작성자만 수정·삭제할 수 있습니다.” 메시지 반환
+- 기본 샘플 도서에도 동일한 작성자 권한 검사 적용
+- 비로그인 요청 시 HTTP 401 응답과 “로그인이 필요합니다.” 메시지 반환
+- 존재하지 않는 도서 조회 시 HTTP 404 응답 및 상세 화면에 “해당 도서를 찾을 수 없습니다.” 안내 표시
 
-- `CommentController`에 개별 `@ExceptionHandler`를 두지 않고 공통 핸들러에서 처리
-- 댓글 요청 DTO에 `@NotBlank`, `@Size(max = 500)` 적용
-- `@Valid` 검증 실패 시 공통 핸들러가 `400`과 `errors.content` 반환
-- 로그인 정보가 없으면 `ResponseStatusException`을 발생시켜 `401`과 `로그인이 필요합니다.` 메시지 반환
+### 도서 등록과 표지 저장
 
-### Postman 및 React 확인 항목
+- 도서를 먼저 등록한 뒤 AI 표지를 생성하여 PATCH 요청으로 저장
+- 도서 등록 요청에 비어 있지 않은 `coverImageUrl` 포함 시 현재 코드에서 HTTP 501 응답과 “표지 저장 기능이 아직 연결되지 않았습니다.” 메시지 반환
 
-| **상황** | **Postman 확인 내용** | **React 화면 확인 내용** |
-| --- | --- | --- |
-| 존재하지 않는 도서 조회 | `404` 및 공통 오류 JSON | 도서를 찾을 수 없다는 안내 |
-| 제목·내용이 공백인 도서 등록 | `400` 및 필드별 오류 | 필수값 입력 안내 및 요청 차단 |
-| 공백 또는 500자 초과 댓글 | 인증된 요청에서 `400`, `errors.content` | 댓글 길이 제한 및 오류 안내 |
-| 비로그인 댓글 작성 | `401` | 로그인 안내 및 로그인 화면 이동 |
-| 잘못된 JSON 또는 ID 타입 | `400` 및 공통 오류 JSON | 요청 실패 안내 |
+### Frontend 연동
 
-프론트엔드가 입력을 먼저 차단하는 경우에는 Postman으로 잘못된 값을 직접 전송해 서버 검증 확인
-
+- 기존 프론트엔드 학습 코드를 활용한 OpenAI API 직접 호출
+- React에서 AI 표지 생성 결과 수신
+- 생성된 이미지의 Data URL을 백엔드로 전달하여 저장
+- 저장 결과를 도서 상세 화면에 반영
