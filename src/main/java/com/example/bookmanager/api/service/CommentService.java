@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @Service
 public class CommentService {
 
@@ -30,6 +32,17 @@ public class CommentService {
         this.userRepository = userRepository;
     }
 
+    @Transactional(readOnly = true)
+    public List<CommentResponse> findAll(Long bookId) {
+        if (!bookRepository.existsById(bookId)) {
+            throw new BookNotFoundException();
+        }
+        return commentRepository.findAllByBook_IdOrderByCreatedAtDescIdDesc(bookId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     @Transactional
     public CommentResponse create(Long bookId, String writerEmail, String content) {
         User writer = userRepository.findByEmail(writerEmail)
@@ -43,11 +56,38 @@ public class CommentService {
         comment.setUser(writer);
         comment.setContent(content);
 
-        Comment saved = commentRepository.saveAndFlush(comment);
+        return toResponse(commentRepository.saveAndFlush(comment));
+    }
+
+    @Transactional
+    public CommentResponse update(Long commentId, String writerEmail, String content) {
+        Comment comment = findOwnedComment(commentId, writerEmail);
+        comment.setContent(content);
+        return toResponse(comment);
+    }
+
+    @Transactional
+    public void delete(Long commentId, String writerEmail) {
+        commentRepository.delete(findOwnedComment(commentId, writerEmail));
+    }
+
+    private Comment findOwnedComment(Long commentId, String writerEmail) {
+        Comment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "해당 댓글을 찾을 수 없습니다."));
+        if (!comment.getUser().getEmail().equals(writerEmail)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "댓글 작성자만 수정·삭제할 수 있습니다.");
+        }
+        return comment;
+    }
+
+    private CommentResponse toResponse(Comment comment) {
+        User writer = comment.getUser();
         return new CommentResponse(
-                saved.getId(),
-                saved.getContent(),
+                comment.getId(),
+                comment.getContent(),
                 new CommentResponse.Writer(writer.getId(), writer.getNickname()),
-                saved.getCreatedAt());
+                comment.getCreatedAt());
     }
 }
