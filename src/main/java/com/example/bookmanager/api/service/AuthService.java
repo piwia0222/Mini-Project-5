@@ -41,8 +41,10 @@ public class AuthService {
                 .orElseThrow(EmailOrPasswordInvalidException::new);
 
         return new TokenResponse(
-                jwtProvider.create(
-                        user.getEmail(), user.getRole()), "Bearer");
+                jwtProvider.create(user.getEmail(), user.getRole()),
+                "Bearer",
+                user.getNickname()
+        );
     }
 
     @Transactional(readOnly = true)

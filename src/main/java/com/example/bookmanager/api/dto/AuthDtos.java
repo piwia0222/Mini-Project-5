@@ -22,7 +22,7 @@ public final class AuthDtos {
     ) {
     }
 
-    public record TokenResponse(String accessToken, String tokenType) {
+    public record TokenResponse(String accessToken, String tokenType, String nickname) {
     }
 
     public record UserResponse(Long id, String email, String nickname, String role) {
