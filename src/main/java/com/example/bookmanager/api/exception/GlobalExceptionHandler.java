@@ -73,4 +73,12 @@ public class GlobalExceptionHandler {
         body.put("timestamp", LocalDateTime.now());
         return body;
     }
+
+    @ExceptionHandler(InvalidReactionException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidReaction(
+            InvalidReactionException exception
+    ) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(errorBody(HttpStatus.BAD_REQUEST, exception.getMessage()));
+    }
 }
