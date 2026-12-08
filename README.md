@@ -276,6 +276,56 @@
 - 처리 중 런타임 예외 발생 시 DB 변경 사항 롤백
 - 조회 메서드에 읽기 전용 트랜잭션 적용
 
+## 미션 6. 전역 예외 처리
+
+### 공통 예외 처리
+
+`GlobalExceptionHandler`에 `@RestControllerAdvice`를 적용해 컨트롤러에서 발생한 예외를 공통 JSON 형식으로 반환한다.
+
+| **예외** | **응답 상태** | **처리 내용** |
+| --- | --- | --- |
+| `BookNotFoundException` | `404 Not Found` | 존재하지 않는 도서 안내 |
+| `MethodArgumentNotValidException` | `400 Bad Request` | `@Valid` 검증 실패 및 필드별 오류 반환 |
+| `HttpMessageNotReadableException` | `400 Bad Request` | 잘못된 JSON 요청 본문 처리 |
+| `MethodArgumentTypeMismatchException` | `400 Bad Request` | 숫자 ID에 문자를 보내는 등의 타입 오류 처리 |
+| `LoginRequiredException`, `EmailOrPasswordInvalidException` | `401 Unauthorized` | 로그인 필요 또는 로그인 정보 불일치 안내 |
+| `EmailAlreadyRegisteredException` | `409 Conflict` | 이미 등록된 이메일 안내 |
+| `InvalidReactionException` | `400 Bad Request` | 잘못된 반응 값 안내 |
+| `ResponseStatusException` | 예외에 지정된 상태 코드 | 상태 코드와 오류 메시지를 공통 형식으로 반환 |
+
+### 오류 응답 형식
+
+공통 응답에는 `status`, `message`, `timestamp`가 포함된다. `@Valid` 검증에 실패하면 `errors`에 필드별 메시지를 추가한다.
+
+```json
+{
+  "status": 400,
+  "message": "입력값이 올바르지 않습니다.",
+  "timestamp": "2026-12-07T10:30:00",
+  "errors": {
+    "title": "제목은 비워둘 수 없습니다."
+  }
+}
+```
+
+### 댓글 예외 처리 통합
+
+- `CommentController`의 개별 `@ExceptionHandler`를 제거하고 `GlobalExceptionHandler`에서 공통 처리
+- 댓글 요청 DTO의 내용에 `@NotBlank`, `@Size(max = 500)` 적용
+- 공백 또는 500자 초과 댓글은 `400`과 `errors.content` 반환
+- 인증 없이 댓글 작성을 요청하면 Spring Security에서 `401` 반환
+
+### Postman 및 React 확인 항목
+
+| **상황** | **Postman에서 확인할 내용** | **React에서 확인할 내용** |
+| --- | --- | --- |
+| 없는 도서 조회·수정·삭제 | `404` 및 공통 오류 JSON. 수정·삭제는 로그인한 상태에서 요청 | 없는 도서의 상세 화면에서 오류 안내 표시 |
+| 제목·내용이 공백인 도서 등록 | `400` 및 `errors`의 필드별 메시지 | 필수값 입력 안내 및 요청 차단 |
+| 공백 또는 500자 초과 댓글 | 로그인한 상태에서 `400` 및 `errors.content` 확인 | 댓글 입력 검증 및 오류 안내 |
+| 비로그인 댓글 작성 | `401` 및 로그인 필요 메시지 | 로그인 안내 표시 |
+
+React에서 잘못된 입력을 먼저 차단하는 경우에는 Postman으로 해당 값을 직접 전송해 서버 검증을 확인한다.
+
 ## 미션 7. AI 표지 생성 및 저장 연동
 
 ### Domain
